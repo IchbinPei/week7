@@ -9,10 +9,11 @@ const dayjs = require('dayjs');
 const axios = require('axios');
 
 // API 設定（從 .env 讀取）
+
 const API_PATH = process.env.API_PATH;
 const BASE_URL = 'https://livejs-api.hexschool.io';
 const ADMIN_TOKEN = process.env.API_KEY;
-
+//console.log(`test ${API_PATH}`)
 // ========================================
 // 任務一：日期處理 - dayjs
 // ========================================
@@ -25,6 +26,7 @@ const ADMIN_TOKEN = process.env.API_KEY;
 function formatOrderDate(timestamp) {
   // 請實作此函式
   // 提示：dayjs.unix(timestamp).format('YYYY/MM/DD HH:mm')
+  return dayjs.unix(timestamp).format('YYYY/MM/DD HH:mm');
 }
 
 /**
@@ -38,6 +40,13 @@ function getDaysAgo(timestamp) {
   // 1. 用 dayjs() 取得今天
   // 2. 用 dayjs.unix(timestamp) 取得訂單日期
   // 3. 用 .diff() 計算天數差異
+  const today = dayjs();
+  const orderDay = dayjs.unix(timestamp);
+  const diff = today.diff(orderDay,"day");
+  if (diff === 0){
+    return "今天";
+  } return `${diff}天前`;
+
 }
 
 /**
@@ -47,6 +56,9 @@ function getDaysAgo(timestamp) {
  */
 function isOrderOverdue(timestamp) {
   // 請實作此函式
+  const today = dayjs();
+  const orderDay = dayjs.unix(timestamp);
+  return today.diff(orderDay,"day") > 7;
 }
 
 /**
@@ -60,6 +72,16 @@ function getThisWeekOrders(orders) {
   // 1. 用 dayjs().startOf('week') 取得本週開始
   // 2. 用 dayjs().endOf('week') 取得本週結束
   // 3. 用 .isBefore() 和 .isAfter() 判斷
+  const start = dayjs().startOf("week");
+  const end = dayjs().endOf("week");
+
+  return orders.filter((order)=>{
+    const orderDate = dayjs.unix(order.createdAt);
+    return orderDate.isAfter(start) && orderDate.isBefore(end);
+  })
+  
+
+  
 }
 
 // ========================================
@@ -80,6 +102,29 @@ function getThisWeekOrders(orders) {
  */
 function validateOrderUser(data) {
   // 請實作此函式
+  const errors = [];
+  const telRegex = /^09\d{8}$/;
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const validPayment = ["ATM","Credit Card","Apple Pay"];
+
+  if(!data.name || data.name.trim().length === 0){
+    errors.push("姓名不可為空");
+  }
+  if(!data.address || data.address.trim().length === 0){
+    errors.push("地址不可為空");
+  }
+  if (!telRegex.test(data.tel)){
+    errors.push("確認必須是 09 開頭的 10 位數字");
+  }
+  if (!emailRegex.test(data.email)){
+    errors.push("email 必須包含 @ 符號");
+    
+  }
+  if(!validPayment.includes(data.payment)){
+    errors.push("付款方式必須是 'ATM', 'Credit Card', 'Apple Pay' 其中之一");
+  }
+
+  return {isValid: errors.length ===0, errors};
 }
 
 /**
@@ -94,6 +139,17 @@ function validateOrderUser(data) {
  */
 function validateCartQuantity(quantity) {
   // 請實作此函式
+  if(!Number.isInteger(quantity)){
+    return {isValid: false,error:"必須是正整數"};
+  }
+  if(quantity < 1){
+    return {isValid: false,error:"不可小於 1"};
+  }
+  if (quantity > 99){
+    return {isValid: false,error:"不可大於 99"};
+  }
+
+  return {isValid: true};
 }
 
 // ========================================
@@ -107,6 +163,7 @@ function validateCartQuantity(quantity) {
 function generateOrderId() {
   // 請實作此函式
   // 提示：可以用 Date.now().toString(36) + Math.random().toString(36).slice(2)
+  return `ORD-${Date.now().toString(36) + Math.random().toString(36).slice(2)}`;
 }
 
 /**
@@ -115,6 +172,7 @@ function generateOrderId() {
  */
 function generateCartItemId() {
   // 請實作此函式
+  return `CART-${Date.now().toString(36) + Math.random().toString(36).slice(2)}`;
 }
 
 // ========================================
@@ -129,6 +187,10 @@ async function getProductsWithAxios() {
   // 請實作此函式
   // 提示：axios.get() 會自動解析 JSON，不需要 .json()
   // 回傳 response.data.products
+  const response = await axios.get(
+    `${BASE_URL}/api/livejs/v1/customer/${API_PATH}/products`
+  );
+  return response.data.products;
 }
 
 /**
@@ -140,6 +202,15 @@ async function getProductsWithAxios() {
 async function addToCartWithAxios(productId, quantity) {
   // 請實作此函式
   // 提示：axios.post(url, data) 會自動設定 Content-Type
+  const response = await axios.post(
+    `${BASE_URL}/api/livejs/v1/customer/${API_PATH}/carts`,{
+      data: {
+        productId,
+        quantity,
+      },
+    }
+  );
+  return response.data;
 }
 
 /**
@@ -149,16 +220,24 @@ async function addToCartWithAxios(productId, quantity) {
 async function getOrdersWithAxios() {
   // 請實作此函式
   // 提示：axios.get(url, { headers: { authorization: token } })
+  const response = await axios.get(
+    `${BASE_URL}/api/livejs/v1/admin/${API_PATH}/orders`,{
+      headers: {
+        Authorization: ADMIN_TOKEN,
+      },
+    }
+  );
+  return response.data.orders;
 }
 
 /*
 比較題：請說明 fetch 和 axios 的主要差異
 
-1. ____________________________________
+1. ___fetch需要在程式中撰寫才能將資料轉為JSON格式，但axios不用_____
 
-2. ____________________________________
+2. ____fetch要先把 JSON 字串化(stringify)，再進行傳送，但axios不用_________
 
-3. ____________________________________
+3. ______使用axios時，Server端回傳請求錯誤狀態，axios會直接把它視為錯誤狀態，因此不用再另外手動確認狀態來判斷請求是否成功__________
 */
 
 // ========================================
@@ -179,6 +258,14 @@ const OrderService = {
    */
   async fetchOrders() {
     // 請實作此函式
+    const response = await axios.get(
+    `${this.baseURL}/api/livejs/v1/admin/${this.apiPath}/orders`,{
+      headers: {
+        Authorization: this.token,
+      },
+    }
+  );
+  return response.data.orders;
   },
 
   /**
@@ -188,6 +275,12 @@ const OrderService = {
    */
   formatOrders(orders) {
     // 請實作此函式
+    return orders.map((order)=>{
+      return{
+        ...order,
+        formattedDate: dayjs.unix(order.createdAt).format("YYYY/MM/DD HH:mm")
+      };
+    });
   },
 
   /**
@@ -197,6 +290,7 @@ const OrderService = {
    */
   filterUnpaidOrders(orders) {
     // 請實作此函式
+    return orders.filter((order) => !order.paid);
   },
 
   /**
@@ -298,12 +392,55 @@ if (require.main === module) {
       try {
         const products = await getProductsWithAxios();
         console.log('getProductsWithAxios:', products ? `成功取得 ${products.length} 筆產品` : '回傳 undefined');
+        //console.log(products)
       } catch (error) {
         console.log('getProductsWithAxios 錯誤:', error.message);
       }
+
+      try {
+        const result = await addToCartWithAxios("jXbCapJj8tH6Di0P1Ntf",3);
+        console.log('addToCartWithAxios:', result);
+      } catch (error) {
+        console.log('addToCartWithAxios錯誤:', error.message);
+      }
+
+      try {
+        const result = await getOrdersWithAxios();
+        console.log('getOrdersWithAxios:', result);
+        //console.log(products)
+      } catch (error) {
+        console.log('getOrdersWithAxios 錯誤:', error.message);
+      }
+
+      try {
+        const result = await OrderService.fetchOrders();
+        console.log('fetchOrder:', result);
+        //console.log(products)
+      } catch (error) {
+        console.log('fetchOrder 錯誤:', error.message);
+      }
+
+
+
     } else {
       console.log('\n--- 任務四：請先在 .env 設定 API_PATH ---');
     }
+
+    try {
+        const result = await OrderService.formatOrders(testOrders);
+        console.log('formatOrders:', result);
+        //console.log(products)
+      } catch (error) {
+        console.log('formatOrders 錯誤:', error.message);
+      }
+
+      try {
+        const result = await OrderService.filterUnpaidOrders(testOrders);
+        console.log('filterUnpaidOrders:', result);
+        //console.log(products)
+      } catch (error) {
+        console.log('filterUnpaidOrders 錯誤:', error.message);
+      }
 
     console.log('\n=== 測試結束 ===');
     console.log('\n提示：執行 node test.js 進行完整驗證');
